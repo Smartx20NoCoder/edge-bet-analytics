@@ -2,7 +2,7 @@ export type GoalooFixture={id:string,url:string,home:string,away:string,league:s
 export async function readPublic(url:string){
  let u=new URL(url);
  for(let redirects=0;redirects<4;redirects++){
- if(!['www.goaloo.com','live13.goaloo28.com'].includes(u.hostname)||!/^\/(?:football\/|ajax\/SoccerAjax$|robots\.txt)/i.test(u.pathname))throw new Error('Unsupported source.');
+ if(u.hostname!=='live13.goaloo28.com'||!/^\/(?:football\/|ajax\/SoccerAjax$|robots\.txt)/i.test(u.pathname))throw new Error('Unsupported source.');
  const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(18000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`${u.origin}/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
  if(r.status>=300&&r.status<400){const location=r.headers.get('location');if(!location)throw new Error('Goaloo returned an incomplete redirect.');u=new URL(location,u);if(u.protocol!=='https:')throw new Error('Unsupported source redirect.');continue;}
  if(!r.ok)throw new Error(`Goaloo did not provide this page (${r.status}).`);
