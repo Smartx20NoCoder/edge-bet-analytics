@@ -2,8 +2,8 @@ export type GoalooFixture={id:string,url:string,home:string,away:string,league:s
 export async function readPublic(url:string){
  let u=new URL(url);
  for(let redirects=0;redirects<4;redirects++){
- if(u.hostname!=='www.goaloo.com'||!/^\/(?:football\/|ajax\/SoccerAjax$|robots\.txt)/i.test(u.pathname))throw new Error('Unsupported source.');
- const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(18000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`https://www.goaloo.com/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
+ if(!['www.goaloo.com','live13.goaloo28.com'].includes(u.hostname)||!/^\/(?:football\/|ajax\/SoccerAjax$|robots\.txt)/i.test(u.pathname))throw new Error('Unsupported source.');
+ const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(18000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`${u.origin}/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
  if(r.status>=300&&r.status<400){const location=r.headers.get('location');if(!location)throw new Error('Goaloo returned an incomplete redirect.');u=new URL(location,u);if(u.protocol!=='https:')throw new Error('Unsupported source redirect.');continue;}
  if(!r.ok)throw new Error(`Goaloo did not provide this page (${r.status}).`);
  const text=await r.text();if(text.length>6000000)throw new Error('Source page is too large.');if(/captcha|cf-chl-|Just a moment/i.test(text.slice(0,8000)))throw new Error('Goaloo requires an interactive browser for this page.');return text;
@@ -24,7 +24,7 @@ export function parseSchedule(body:string,now=new Date().toISOString()):GoalooFi
  const r=scalarArray(m[2]),date=String(r[6]).split(',').map(Number),league=leagues.get(r[1]);
  if(date.length!==6||date.some(n=>!Number.isFinite(n))||!league||!r[4]||!r[5])throw new Error('Goaloo schedule contains incomplete fixtures.');
  const kickoff=new Date(Date.UTC(date[0],date[1],date[2],date[3],date[4],date[5])).toISOString();
- fixtures.push({id:String(r[0]),url:`https://www.goaloo.com/football/match/h2h-${r[0]}`,home:clean(String(r[4])),away:clean(String(r[5])),league:clean(String(league[2])),kickoff,state:Number(r[7]),collectedAt:now,raw:r,leagueId:String(r[1]),homeId:String(r[2]),awayId:String(r[3])});
+ fixtures.push({id:String(r[0]),url:`https://live13.goaloo28.com/football/match/h2h-${r[0]}`,home:clean(String(r[4])),away:clean(String(r[5])),league:clean(String(league[2])),kickoff,state:Number(r[7]),collectedAt:now,raw:r,leagueId:String(r[1]),homeId:String(r[2]),awayId:String(r[3])});
  }
  const expected=Number(source.match(/var matchcount=(\d+)/)?.[1]);if(!Number.isFinite(expected)||fixtures.length!==expected)throw new Error('Goaloo schedule was incomplete. Please refresh; no partial list was used.');
  return fixtures;
