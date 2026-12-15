@@ -53,9 +53,13 @@ export async function hasMainOdds(id: string) {
   const odds=await fetchLiveOdds(id);
   return !!(odds.matchWinner||odds.goals25);
 }
+async function resultsSchedule(date: string, ttl=60) {
+  validateDate(date);
+  return cached(`__goaloo28_results_schedule_${date}`,ttl,async()=>parseSchedule(await readPublic(`https://live13.goaloo28.com/ajax/SoccerAjax?type=6&date=${date}&order=time&timezone=0`)));
+}
 export type GoalooResult=ResultRow & {homeName:string;awayName:string;kickoff:string;awardReason?:string};
 export async function fetchResultsByDate(date: string,predictions?:any[]): Promise<GoalooResult[]> {
- const rows=(await schedule(date,60)).filter(f=>f.state<0||awardedMatchNotice(f.raw[19])||awardedMatchNotice(f.raw[21])).map(f=>{
+ const rows=(await resultsSchedule(date,60)).filter(f=>f.state<0||awardedMatchNotice(f.raw[19])||awardedMatchNotice(f.raw[21])).map(f=>{
   const reason=awardedMatchNotice(f.raw[19])??awardedMatchNotice(f.raw[21]);
   const voidStatus=reason?'AWARDED':goalooVoidStatus(f.state);
   const pending=!voidStatus&&f.state!==-1;
@@ -71,7 +75,7 @@ export async function fetchResultsByDate(date: string,predictions?:any[]): Promi
  const selected=rows.filter(r=>predictions.some(p=>matchSavedResult(p,[r]))),verified:GoalooResult[]=[];let cursor=0;
  await Promise.all(Array.from({length:Math.min(4,selected.length)},async()=>{while(cursor<selected.length){const r=selected[cursor++];try{
   if(r.status!=='FT'&&r.status!=='PENDING'){verified.push(r);continue;}
-  const id=idOf(r.matchId),status=await cached(`__goaloo_result_status_v2_${id}`,3600,async()=>verifiedGoalooStatus(await readPublic(`https://www.goaloo.com/football/match/live-${id}`),id));
+  const id=idOf(r.matchId),status=await cached(`__goaloo_result_status_v2_${id}`,3600,async()=>verifiedGoalooStatus(await readPublic(`https://live13.goaloo28.com/football/match/live-${id}`),id));
   if(status.awarded)verified.push({...r,status:'AWARDED',awardReason:status.reason,homeCorners:null,awayCorners:null});else if(status.voided)verified.push({...r,status:status.status!,homeScore:null,awayScore:null,homeCorners:null,awayCorners:null});else if(status.state===-1)verified.push(r);
  }catch(e){console.warn('[Goaloo] Result status could not be verified; match left ungraded:',r.matchId,e instanceof Error?e.message:'Source unavailable');}}}));
  return verified;
