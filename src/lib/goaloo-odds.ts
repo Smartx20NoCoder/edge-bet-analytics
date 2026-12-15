@@ -28,7 +28,7 @@ export function parseGoalooOdds(mixRaw:string,dcRaw:string|null,timestamp:string
 }
 export async function collectGoalooOdds(id:string){
  if(!/^\d+$/.test(id))throw new Error('Invalid Goaloo match ID.');
- const request=(t:number)=>readPublic(`https://www.goaloo.com/ajax/soccerajax?type=14&t=${t}&id=${id}&h=0&s=0&flesh=${Math.random()}`);
+ const request=(t:number)=>readPublic(`https://live13.goaloo28.com/ajax/soccerajax?type=14&t=${t}&id=${id}&h=0&s=0&flesh=${Math.random()}`);
  const mix=await request(1);
  const timestamp=new Date().toISOString(),notes:string[]=[];
  const quotes=parseGoalooOdds(mix,null,timestamp);
