@@ -27,7 +27,7 @@ function idOf(id: string) {
 async function schedule(date: string, ttl=300) {
   validateDate(date);
   // Edge Bet's date and stored kickoff contract is UTC; timezone=0 prevents offset shifts.
-  return cached(`__goaloo_schedule_${date}`,ttl,async()=>parseSchedule(await readPublic(`https://www.goaloo.com/ajax/SoccerAjax?type=6&date=${date}&order=time&timezone=0`)));
+  return cached(`__goaloo_schedule_${date}`,ttl,async()=>parseSchedule(await readPublic(`https://live13.goaloo28.com/ajax/SoccerAjax?type=6&date=${date}&order=time&timezone=0`)));
 }
 export async function fetchScheduleByDate(date: string): Promise<ScheduleMatch[]> {
   return (await schedule(date)).filter(f=>f.state===0).map(f=>({
@@ -38,7 +38,7 @@ export async function fetchScheduleByDate(date: string): Promise<ScheduleMatch[]
 }
 export async function fetchMatchAnalysis(matchId: string, refresh=false) {
   const id=idOf(matchId);
-  const result=await cached(`__goaloo_analysis_${id}`,6*3600,async()=>parseGoalooAnalysis(await readPublic(`https://www.goaloo.com/football/match/h2h-${id}`),id),refresh);
+  const result=await cached(`__goaloo_analysis_${id}`,6*3600,async()=>parseGoalooAnalysis(await readPublic(`https://live13.goaloo28.com/football/match/h2h-${id}`),id),refresh);
   if (Date.parse(result.kickoff)<=Date.now()) throw new Error('Match has already started.');
   return result;
 }
@@ -55,7 +55,7 @@ export async function hasMainOdds(id: string) {
 }
 async function resultsSchedule(date: string, ttl=60) {
   validateDate(date);
-  return cached(`__goaloo28_results_schedule_${date}`,ttl,async()=>parseSchedule(await readPublic(`https://live13.goaloo28.com/ajax/SoccerAjax?type=6&date=${date}&order=time&timezone=0`)));
+  return cached(`__goaloo_schedule_${date}`,ttl,async()=>parseSchedule(await readPublic(`https://live13.goaloo28.com/ajax/SoccerAjax?type=6&date=${date}&order=time&timezone=0`)));
 }
 export type GoalooResult=ResultRow & {homeName:string;awayName:string;kickoff:string;awardReason?:string};
 export async function fetchResultsByDate(date: string,predictions?:any[]): Promise<GoalooResult[]> {
