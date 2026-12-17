@@ -6,9 +6,14 @@ export type GoalooFixture={id:string,url:string,home:string,away:string,league:s
 let activeHost = 'live14.goaloo28.com';
 const numberedHost = (host:string) => /^live\d+\.goaloo28\.com$/i.test(host);
 function candidateHosts(originalHost:string) {
- // Prefer the last known working host and the URL's original host. Redirects
- // below can discover a newly numbered host without probing every mirror.
- return [...new Set([activeHost,originalHost,'live14.goaloo28.com','live13.goaloo28.com'])];
+ // Prefer the last known working host, then probe a small neighborhood around
+ // the requested host. This recovers when an old host returns 403/5xx instead
+ // of redirecting to the newly numbered live host.
+ const match=originalHost.match(/^live(\\d+)\\.goaloo28\\.com$/i);
+ const center=Number(match?.[1]??14);
+ const nearby=[center+1,center-1,center+2,center-2,center+3,center-3]
+  .filter(n=>n>0).map(n=>`live${n}.goaloo28.com`);
+ return [...new Set([activeHost,originalHost,...nearby,'live14.goaloo28.com','live13.goaloo28.com'])];
 }
 function validPayload(body:string,path:string) {
  if(!body || /captcha|cf-chl-|Just a moment/i.test(body.slice(0,8000)))return false;
@@ -26,7 +31,7 @@ export async function readPublic(url:string){
   let u=new URL(original);u.hostname=host;
   try {
    for(let redirects=0;redirects<4;redirects++){
-    const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(8000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`${u.origin}/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
+    const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(5000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`${u.origin}/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
     if(r.status>=300&&r.status<400){
      const location=r.headers.get('location');if(!location)throw new Error('incomplete redirect');
      u=new URL(location,u);if(u.protocol!=='https:'||!numberedHost(u.hostname))throw new Error('unsupported redirect host');continue;
