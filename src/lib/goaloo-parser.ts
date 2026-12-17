@@ -43,23 +43,23 @@ export async function readPublic(url:string){
  }
  throw new Error(`No working Goaloo live host found. Tried ${errors.length} hosts. ${errors.slice(0,3).join('; ')}`);
 }
-export const clean=(s:string)=>s.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/\\s+/g,' ').trim();
+export const clean=(s:string)=>s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
 export function scalarArray(source:string):any[]{
- const tokens=source.slice(1,-1).match(/'(?:\\\\.|[^'\\\\])*'|"(?:(?:\\\\.)|[^"\\\\])*"|-?\\d+(?:\\.\\d+)?|null|true|false|,/g)??[];
- if(tokens.join('').replace(/\\s/g,'')!==source.slice(1,-1).replace(/\\s/g,''))throw new Error('Goaloo schedule format changed.');
- return tokens.filter(t=>t!==',').map(t=>t[0]==="'"?t.slice(1,-1).replace(/\\\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|(.))/gi,(_,u,x,c)=>u||x?String.fromCharCode(parseInt(u||x,16)):({n:'\\n',r:'\\r',t:'\\t'} as any)[c]??c):JSON.parse(t));
+ const tokens=source.slice(1,-1).match(/'(?:\\.|[^'\\])*'|"(?:(?:\\.)|[^"\\])*"|-?\d+(?:\.\d+)?|null|true|false|,/g)??[];
+ if(tokens.join('').replace(/\s/g,'')!==source.slice(1,-1).replace(/\s/g,''))throw new Error('Goaloo schedule format changed.');
+ return tokens.filter(t=>t!==',').map(t=>t[0]==="'"?t.slice(1,-1).replace(/\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|(.))/gi,(_,u,x,c)=>u||x?String.fromCharCode(parseInt(u||x,16)):({n:'\n',r:'\r',t:'\t'} as any)[c]??c):JSON.parse(t));
 }
 export function parseSchedule(body:string,now=new Date().toISOString()):GoalooFixture[]{
  const envelope=JSON.parse(body);if(envelope.ErrCode!==0||typeof envelope.Data!=='string')throw new Error('Goaloo schedule was unavailable.');
  const source=envelope.Data,leagues=new Map<number,any[]>();
- for(const m of source.matchAll(/B\\[(\\d+)\\]=(\\[[^\\r\\n]*?\\]);/g))leagues.set(Number(m[1]),scalarArray(m[2]));
+ for(const m of source.matchAll(/B\[(\d+)\]=(\[[^\r\n]*?\]);/g))leagues.set(Number(m[1]),scalarArray(m[2]));
  const fixtures:GoalooFixture[]=[];
- for(const m of source.matchAll(/A\\[(\\d+)\\]=(\\[[^\\r\\n]*?\\]);/g)){
+ for(const m of source.matchAll(/A\[(\d+)\]=(\[[^\r\n]*?\]);/g)){
  const r=scalarArray(m[2]),date=String(r[6]).split(',').map(Number),league=leagues.get(r[1]);
  if(date.length!==6||date.some(n=>!Number.isFinite(n))||!league||!r[4]||!r[5])throw new Error('Goaloo schedule contains incomplete fixtures.');
  const kickoff=new Date(Date.UTC(date[0],date[1],date[2],date[3],date[4],date[5])).toISOString();
  fixtures.push({id:String(r[0]),url:`https://${activeHost}/football/match/h2h-${r[0]}`,home:clean(String(r[4])),away:clean(String(r[5])),league:clean(String(league[2])),kickoff,state:Number(r[7]),collectedAt:now,raw:r,leagueId:String(r[1]),homeId:String(r[2]),awayId:String(r[3])});
  }
- const expected=Number(source.match(/var matchcount=(\\d+)/)?.[1]);if(!Number.isFinite(expected)||fixtures.length!==expected)throw new Error('Goaloo schedule was incomplete. Please refresh; no partial list was used.');
+ const expected=Number(source.match(/var matchcount=(\d+)/)?.[1]);if(!Number.isFinite(expected)||fixtures.length!==expected)throw new Error('Goaloo schedule was incomplete. Please refresh; no partial list was used.');
  return fixtures;
 }
