@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/cron/auto-scan")({ server: { handlers
     const stalledMs = Number.isFinite(priorProgressMs) ? now.getTime() - priorProgressMs : 0;
     // The 15-minute watchdog measures inactivity, never total scan age. Every
     // completed batch that advances fixture/analysis work refreshes lastProgressAt.
-    if (prior?.day === day && ["running", "queued"].includes(prior?.state) && Number.isFinite(lastProgressAt) && stalledMs >= 15*60*1000) {
+    if (prior?.day === day && ["running", "queued"].includes(prior?.state) && Number.isFinite(priorProgressMs) && stalledMs >= 15*60*1000) {
       const failedStatus={...prior,state:"failed",failedAt:now.toISOString(),error:"No meaningful scan progress for 15 minutes; automatic retries are disabled until the next WAT day."};
       await supabaseAdmin.from("engine_settings").update({scan_automation_status:failedStatus}).eq("id",true).eq("scan_automation_status->>runId",prior.runId);
       return Response.json({ok:false,skipped:true,reason:"scan_stalled",status:"failed"});
