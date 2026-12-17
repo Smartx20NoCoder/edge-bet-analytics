@@ -26,20 +26,20 @@ export const Route = createFileRoute("/api/cron/auto-scan")({ server: { handlers
     const day = watDay(now);
     if(Number(new Date(now.getTime()+3600000).toISOString().slice(11,13))<10) return Response.json({ok:true,skipped:true,reason:"before_daily_scan_window"});
     if (prior?.day === day && ["complete", "partial", "failed"].includes(prior?.state)) return Response.json({ok:true,skipped:true,reason:prior.state==="failed"?"failed_already_today":"already_completed_today"});
-    const startedAt = prior?.day === day && prior?.startedAt ? Date.parse(prior.startedAt) : now.getTime();
-    const elapsedMs = now.getTime() - startedAt;
     activeRunId=prior?.day===day&&prior?.runId?prior.runId:runId;
     scanStartedAt=prior?.day===day&&prior?.startedAt?prior.startedAt:now.toISOString();
-    // A scan gets one 15-minute window from its first claim. A stale running
-    // or queued batch is terminal for this WAT day; never restart it repeatedly.
-    if (prior?.day === day && ["running", "queued"].includes(prior?.state) && elapsedMs >= 15*60*1000) {
-      const failedStatus={...prior,state:"failed",failedAt:now.toISOString(),error:"Scan exceeded its 15-minute execution window; automatic retries are disabled until the next scheduled day."};
+    const lastProgressAt = prior?.day === day ? Date.parse(prior.lastProgressAt ?? prior.startedAt ?? "") : NaN;
+    const stalledMs = Number.isFinite(lastProgressAt) ? now.getTime() - lastProgressAt : 0;
+    // The 15-minute watchdog measures inactivity, never total scan age. Every
+    // completed batch that advances fixture/analysis work refreshes lastProgressAt.
+    if (prior?.day === day && ["running", "queued"].includes(prior?.state) && Number.isFinite(lastProgressAt) && stalledMs >= 15*60*1000) {
+      const failedStatus={...prior,state:"failed",failedAt:now.toISOString(),error:"No meaningful scan progress for 15 minutes; automatic retries are disabled until the next WAT day."};
       await supabaseAdmin.from("engine_settings").update({scan_automation_status:failedStatus}).eq("id",true).eq("scan_automation_status->>runId",prior.runId);
-      return Response.json({ok:false,skipped:true,reason:"scan_window_expired",status:"failed"});
+      return Response.json({ok:false,skipped:true,reason:"scan_stalled",status:"failed"});
     }
     if (prior?.state === "running" && now.getTime()-Date.parse(settings.scan_automation_last_run??'')<15*60*1000) return Response.json({ok:true,skipped:true,reason:"already_running"});
     progress=prior?.day===day && prior?.progress ? prior.progress : {processedIds:[],matches:0,picks:0,skippedNoOdds:0,windowEnd:new Date(now.getTime()+Math.min(config.timeframeHours,(Date.parse(day+"T00:00:00+01:00")+86400000-now.getTime())/3600000)*3600000).toISOString()};
-    let claim = supabaseAdmin.from("engine_settings").update({scan_automation_last_run:now.toISOString(),scan_automation_status:{day,runId:activeRunId,startedAt:scanStartedAt,state:"running",progress}}).eq("id",true);
+    let claim = supabaseAdmin.from("engine_settings").update({scan_automation_last_run:now.toISOString(),scan_automation_status:{day,runId:activeRunId,startedAt:scanStartedAt,lastProgressAt:prior?.day===day?(prior.lastProgressAt??prior.startedAt??now.toISOString()):now.toISOString(),state:"running",progress}}).eq("id",true);
     claim = settings.scan_automation_last_run ? claim.eq("scan_automation_last_run",settings.scan_automation_last_run) : claim.is("scan_automation_last_run",null);
     const {data:rows,error:claimError} = await claim.select("id");
     if (claimError) throw new Error(claimError.message);
@@ -61,14 +61,16 @@ export const Route = createFileRoute("/api/cron/auto-scan")({ server: { handlers
     const pending=done.goalooBatch?.pending===true||done.oddsApiPending===true;
     const nextPhase=done.oddsApiPending?'odds':'goaloo';
     Object.assign(nextProgress,{phase:nextPhase});
-    const status = {day,runId:prior?.day===day&&prior?.runId?prior.runId:runId,startedAt:prior?.day===day&&prior?.startedAt?prior.startedAt:now.toISOString(),state:pending ? "queued" : failures.length||nextProgress.oddsRequestFailures||nextProgress.analysisFailures ? "partial" : "complete",phase:nextPhase,completedSources:done.completedSources,failures,warning,completedAt:pending ? undefined : new Date().toISOString(),matches:nextProgress.matches,picks:nextProgress.picks,goalooMatches:nextProgress.goalooMatches,checkedFixtures:nextProgress.processedIds.length,skippedNoOdds:nextProgress.skippedNoOdds,insufficientCoverage:nextProgress.insufficientCoverage,oddsRequestFailures:nextProgress.oddsRequestFailures,analysisFailures:nextProgress.analysisFailures,positiveEvPicks:nextProgress.positiveEvPicks,dailyEligibleMatches:nextProgress.dailyEligibleMatches,poolRemaining:done.goalooBatch?.poolRemaining??0,stopReason:done.goalooBatch?.stopReason,collectionErrors:done.goalooBatch?.collectionErrors??[],progress:nextProgress};
+    const batchMadeProgress=(done.goalooBatch?.checkedForOdds??0)>0||(done.goalooBatch?.matchesAttempted??0)>0||(done.goalooBatch?.processedIds??[]).some((id:string)=>!progress.processedIds.includes(id))||(done.matchesAnalyzed??0)>0||(done.predictionsGenerated??0)>0;
+    const lastProgressAt=batchMadeProgress?new Date().toISOString():(prior?.day===day?(prior.lastProgressAt??prior.startedAt??now.toISOString()):now.toISOString());
+    const status = {day,runId:activeRunId,startedAt:scanStartedAt,lastProgressAt,state:pending ? "queued" : failures.length||nextProgress.oddsRequestFailures||nextProgress.analysisFailures ? "partial" : "complete",phase:nextPhase,completedSources:done.completedSources,failures,warning,completedAt:pending ? undefined : new Date().toISOString(),matches:nextProgress.matches,picks:nextProgress.picks,goalooMatches:nextProgress.goalooMatches,checkedFixtures:nextProgress.processedIds.length,skippedNoOdds:nextProgress.skippedNoOdds,insufficientCoverage:nextProgress.insufficientCoverage,oddsRequestFailures:nextProgress.oddsRequestFailures,analysisFailures:nextProgress.analysisFailures,positiveEvPicks:nextProgress.positiveEvPicks,dailyEligibleMatches:nextProgress.dailyEligibleMatches,poolRemaining:done.goalooBatch?.poolRemaining??0,stopReason:done.goalooBatch?.stopReason,collectionErrors:done.goalooBatch?.collectionErrors??[],progress:nextProgress};
     const {error:saveError} = await supabaseAdmin.from("engine_settings").update({scan_automation_status:status}).eq("id",true).eq("scan_automation_status->>runId",activeRunId);
     if (saveError) throw new Error(saveError.message);
     console.log("[cron:auto-scan] batch saved",{...status,progress:undefined});
     return Response.json({ok:true,job:"auto-scan",...status});
   } catch (error: any) {
     console.error("[cron:auto-scan] failed",error?.message);
-    if (claimed) await supabaseAdmin.from("engine_settings").update({scan_automation_status:{day:watDay(now),runId:activeRunId,startedAt:scanStartedAt,state:"failed",progress,error:String(error?.message??"Scan failed").slice(0,250)}}).eq("id",true).eq("scan_automation_status->>runId",activeRunId);
+    if (claimed) await supabaseAdmin.from("engine_settings").update({scan_automation_status:{day:watDay(now),runId:activeRunId,startedAt:scanStartedAt,lastProgressAt:now.toISOString(),state:"failed",progress,error:String(error?.message??"Scan failed").slice(0,250)}}).eq("id",true).eq("scan_automation_status->>runId",activeRunId);
     return Response.json({ok:false,job:"auto-scan",error:error?.message??"Scan failed"},{status:500});
   }
 } } } });
