@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 const dbSource=`const cache=new Map();export const supabaseAdmin={from(){let key;return {select(){return this},eq(_,v){key=v;return this},async maybeSingle(){return {data:cache.get(key)}},async upsert(v){cache.set(v.match_id,v);return {error:null}}}}};`;
-registerHooks({resolve(s,c,next){if(s==='@/integrations/supabase/client.server')return {url:'data:text/javascript,'+encodeURIComponent(dbSource),shortCircuit:true};if(s.startsWith('./')&&!/\\.[a-z]+$/.test(s))s+='.ts';return next(s,c);}});
+registerHooks({resolve(s,c,next){if(s==='@/integrations/supabase/client.server')return {url:'data:text/javascript,'+encodeURIComponent(dbSource),shortCircuit:true};if(s.startsWith('./')&&!/\.[a-z]+$/.test(s))s+='.ts';return next(s,c);}});
 const {fetchScheduleByDate,fetchResultsByDate,fetchLiveOdds}=await import('../src/lib/goaloo.server.ts');
 const calls=[];
 globalThis.fetch=async input=>{
