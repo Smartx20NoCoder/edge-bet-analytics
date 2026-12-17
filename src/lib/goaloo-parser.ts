@@ -9,7 +9,7 @@ function candidateHosts(originalHost:string) {
  // Prefer the last known working host, then probe a small neighborhood around
  // the requested host. This recovers when an old host returns 403/5xx instead
  // of redirecting to the newly numbered live host.
- const match=originalHost.match(/^live(\\d+)\\.goaloo28\\.com$/i);
+ const match=originalHost.match(/^live(\d+)\.goaloo28\.com$/i);
  const center=Number(match?.[1]??14);
  const nearby=[center+1,center-1,center+2,center-2,center+3,center-3]
   .filter(n=>n>0).map(n=>`live${n}.goaloo28.com`);
