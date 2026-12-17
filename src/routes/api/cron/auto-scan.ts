@@ -28,8 +28,8 @@ export const Route = createFileRoute("/api/cron/auto-scan")({ server: { handlers
     if (prior?.day === day && ["complete", "partial", "failed"].includes(prior?.state)) return Response.json({ok:true,skipped:true,reason:prior.state==="failed"?"failed_already_today":"already_completed_today"});
     activeRunId=prior?.day===day&&prior?.runId?prior.runId:runId;
     scanStartedAt=prior?.day===day&&prior?.startedAt?prior.startedAt:now.toISOString();
-    const lastProgressAt = prior?.day === day ? Date.parse(prior.lastProgressAt ?? prior.startedAt ?? "") : NaN;
-    const stalledMs = Number.isFinite(lastProgressAt) ? now.getTime() - lastProgressAt : 0;
+    const priorProgressMs = prior?.day === day ? Date.parse(prior.lastProgressAt ?? prior.startedAt ?? "") : NaN;
+    const stalledMs = Number.isFinite(priorProgressMs) ? now.getTime() - priorProgressMs : 0;
     // The 15-minute watchdog measures inactivity, never total scan age. Every
     // completed batch that advances fixture/analysis work refreshes lastProgressAt.
     if (prior?.day === day && ["running", "queued"].includes(prior?.state) && Number.isFinite(lastProgressAt) && stalledMs >= 15*60*1000) {
