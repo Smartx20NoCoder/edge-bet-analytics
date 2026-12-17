@@ -5,10 +5,10 @@ export type GoalooFixture={id:string,url:string,home:string,away:string,league:s
 // serving valid pages. The requested path/query is preserved across host changes.
 let activeHost = 'live14.goaloo28.com';
 const numberedHost = (host:string) => /^live\d+\.goaloo28\.com$/i.test(host);
-function candidateHosts() {
- const hosts=[activeHost,'live14.goaloo28.com','live13.goaloo28.com'];
- for(let n=1;n<=30;n++)hosts.push(`live${n}.goaloo28.com`);
- return [...new Set(hosts)];
+function candidateHosts(originalHost:string) {
+ // Prefer the last known working host and the URL's original host. Redirects
+ // below can discover a newly numbered host without probing every mirror.
+ return [...new Set([activeHost,originalHost,'live14.goaloo28.com','live13.goaloo28.com'])];
 }
 function validPayload(body:string,path:string) {
  if(!body || /captcha|cf-chl-|Just a moment/i.test(body.slice(0,8000)))return false;
@@ -22,11 +22,11 @@ export async function readPublic(url:string){
  const original=new URL(url);
  if(!numberedHost(original.hostname)||!/^\/(?:football\/|ajax\/SoccerAjax$|robots\.txt)/i.test(original.pathname))throw new Error('Unsupported source.');
  const errors:string[]=[];
- for(const host of candidateHosts()){
+ for(const host of candidateHosts(original.hostname)){
   let u=new URL(original);u.hostname=host;
   try {
    for(let redirects=0;redirects<4;redirects++){
-    const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(18000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`${u.origin}/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
+    const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(8000),headers:{'User-Agent':'EdgeBetResearch/1.0','Accept':'text/html,application/json,application/xml',...(u.pathname.toLowerCase()==='/ajax/soccerajax'&&u.searchParams.get('type')==='14'?{'Referer':`${u.origin}/football/match/oddscomp-${u.searchParams.get('id')}`}:{})}});
     if(r.status>=300&&r.status<400){
      const location=r.headers.get('location');if(!location)throw new Error('incomplete redirect');
      u=new URL(location,u);if(u.protocol!=='https:'||!numberedHost(u.hostname))throw new Error('unsupported redirect host');continue;
