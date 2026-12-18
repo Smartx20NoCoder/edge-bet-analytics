@@ -15,11 +15,21 @@ function candidateHosts(originalHost:string) {
   .filter(n=>n>0).map(n=>`live${n}.goaloo28.com`);
  return [...new Set([activeHost,originalHost,...nearby,'live14.goaloo28.com','live13.goaloo28.com'])];
 }
-function validPayload(body:string,path:string) {
+function validPayload(body:string,url:URL) {
  if(!body || /captcha|cf-chl-|Just a moment/i.test(body.slice(0,8000)))return false;
- if(path.toLowerCase()==='/ajax/soccerajax') {
-  try { const data=JSON.parse(body); return data?.ErrCode===0 && typeof data?.Data==='string'; }
-  catch { return false; }
+ if(url.pathname.toLowerCase()==='/ajax/soccerajax') {
+  try {
+   const envelope=JSON.parse(body);
+   if(envelope?.ErrCode!==0)return false;
+   // Schedule requests return serialized A[]/B[] data, while odds requests
+   // return structured objects (mixodds for t=1, oddsList for t=7).
+   if(typeof envelope.Data==='string')return true;
+   if(!envelope.Data||typeof envelope.Data!=='object')return false;
+   const type=url.searchParams.get('t');
+   if(url.searchParams.get('type')==='14' && type==='1')return Array.isArray(envelope.Data.mixodds);
+   if(url.searchParams.get('type')==='14' && type==='7')return Array.isArray(envelope.Data.oddsList);
+   return false;
+  } catch { return false; }
  }
  return body.length>80;
 }
@@ -38,7 +48,7 @@ export async function readPublic(url:string){
     }
     if(!r.ok)throw new Error(`HTTP ${r.status}`);
     const body=await r.text();if(body.length>6000000)throw new Error('page too large');
-    if(!validPayload(body,u.pathname))throw new Error('response did not match the expected Goaloo page type');
+    if(!validPayload(body,u))throw new Error('response did not match the expected Goaloo page type');
     activeHost=u.hostname;
     if(host!==original.hostname)console.info('[Goaloo] switched live host automatically', {from:original.hostname,to:activeHost});
     return body;
